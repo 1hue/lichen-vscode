@@ -35,9 +35,9 @@
     "green"
   ],
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@vscode/vsce": "^4.1.1",
-    "ovsx": "^1.4.0"
+    "ovsx": "^1.5.0"
   },
   "overrides": {
     "@azure/msal-node": "^7.1.2",
