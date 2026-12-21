@@ -1,5 +1,5 @@
 # Development commands in containers
-.PHONY: generate build install sh setup up audit clean clean-npm
+.PHONY: generate build install sh setup audit clean
 
 # Colours when run in terminal
 TTY := $(shell [ -t 0 ] && echo -t)
@@ -17,12 +17,11 @@ AUDIT = npm audit --audit-level=moderate
 # VS Code CLI
 VSCODE ?= codium
 
-SOURCE = .vscode/settings.json
 VSIX = build/lichen-theme.vsix
 
 # Generate theme and settings parts from settings.json
 generate:
-	$(RUN_OFFLINE) $(NODE) node generate.ts $(SOURCE)
+	$(RUN_OFFLINE) $(NODE) node generate.ts .vscode/settings.json
 
 # Package theme as .vsix
 build: generate $(DEPS)
@@ -43,16 +42,9 @@ setup:
 $(DEPS): package-lock.json
 	$(MAKE) setup
 
-# Update deps to latest minor and patch versions
-up:
-	$(RUN) $(NODE) sh -c 'npm update --save --ignore-scripts && $(AUDIT)'
-
 # Fix vulnerable deps
 audit: $(DEPS)
 	$(RUN) $(NODE) sh -c 'npm audit fix --ignore-scripts && $(AUDIT)'
 
 clean:
 	rm -rf build
-
-clean-npm: clean
-	rm -rf node_modules
