@@ -1,14 +1,20 @@
-.PHONY: generate build install setup deps sh clean
+# Development commands in containers
+.PHONY: generate build install sh setup up audit clean clean-npm
 
-# Colours when run in terminal - vsce never exits with terminal attached
-COLOR := $(shell [ -t 0 ] && echo --env=FORCE_COLOR=1)
-RUN = podman run --rm $(COLOR) -e TERM --pull=newer --userns=keep-id -e HOME=/tmp
+# Colours when run in terminal
+TTY := $(shell [ -t 0 ] && echo -t)
+RUN = podman run --rm -i $(TTY) -e TERM --userns=keep-id -e HOME=/tmp
 # No network
 RUN_OFFLINE = $(RUN) --network=none
-# Image with project mount
-NODE = -v .:/app:Z -w /app docker.io/library/node:latest
+NODE_IMAGE = docker.io/library/node:latest
+# Node image with project mount
+NODE = -v .:/app:z -w /app $(NODE_IMAGE)
 
-# Which VSCode binary
+# Installed deps, rebuilt when lockfile changes
+DEPS = node_modules/.package-lock.json
+AUDIT = npm audit --audit-level=moderate
+
+# VS Code CLI
 VSCODE ?= codium
 
 SOURCE = .vscode/settings.json
@@ -19,27 +25,34 @@ generate:
 	$(RUN_OFFLINE) $(NODE) node generate.ts $(SOURCE)
 
 # Package theme as .vsix
-build: generate | node_modules
+build: generate $(DEPS)
 	$(RUN_OFFLINE) $(NODE) node_modules/.bin/vsce package --out $(VSIX)
 
 install: build
 	$(VSCODE) --install-extension $(VSIX) --force
 
-# Install deps and audit
+# Shell with Debian prompt colours
+sh:
+	$(RUN) $(NODE) bash --rcfile /etc/skel/.bashrc
+
+# Update image, install deps and audit
 setup:
-	$(RUN) $(NODE) sh -c 'npm ci --ignore-scripts && npm audit'
+	podman pull $(NODE_IMAGE)
+	$(RUN) $(NODE) sh -c 'npm ci --ignore-scripts && $(AUDIT)'
 
-# Fix vulnerable deps
-audit:
-	$(RUN) $(NODE) sh -c 'npm audit fix --ignore-scripts; npm audit'
-
-# Install deps when missing
-node_modules:
+$(DEPS): package-lock.json
 	$(MAKE) setup
 
-# Shell into container with Debian colours
-sh:
-	$(RUN) -it $(NODE) bash --rcfile /etc/skel/.bashrc
+# Update deps to latest minor and patch versions
+up:
+	$(RUN) $(NODE) sh -c 'npm update --save --ignore-scripts && $(AUDIT)'
+
+# Fix vulnerable deps
+audit: $(DEPS)
+	$(RUN) $(NODE) sh -c 'npm audit fix --ignore-scripts && $(AUDIT)'
 
 clean:
 	rm -rf build
+
+clean-npm: clean
+	rm -rf node_modules
